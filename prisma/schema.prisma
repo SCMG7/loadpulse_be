@@ -1,0 +1,294 @@
+// LoadPulse Database Schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// User & Authentication
+// ============================================
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  passwordHash  String
+  name          String
+  avatar        String?
+  role          UserRole  @default(USER)
+  isActive      Boolean   @default(true)
+  emailVerified Boolean   @default(false)
+  
+  plan          Plan      @default(FREE)
+  planExpiresAt DateTime?
+  
+  vuMinutesUsed  Int      @default(0)
+  vuMinutesLimit Int      @default(1000)
+  
+  workspaces    WorkspaceMember[]
+  tests         Test[]
+  testRuns      TestRun[]
+  apiKeys       ApiKey[]
+  
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  lastLoginAt   DateTime?
+
+  @@map("users")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum Plan {
+  FREE
+  STARTER
+  PRO
+  ENTERPRISE
+}
+
+// ============================================
+// Workspace (Team/Organization)
+// ============================================
+
+model Workspace {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  description String?
+  logo        String?
+  settings    Json     @default("{}")
+  
+  members     WorkspaceMember[]
+  tests       Test[]
+  testRuns    TestRun[]
+  secrets     Secret[]
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("workspaces")
+}
+
+model WorkspaceMember {
+  id          String          @id @default(cuid())
+  role        WorkspaceRole   @default(MEMBER)
+  
+  userId      String
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  workspaceId String
+  workspace   Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  
+  createdAt   DateTime        @default(now())
+  
+  @@unique([userId, workspaceId])
+  @@map("workspace_members")
+}
+
+enum WorkspaceRole {
+  OWNER
+  ADMIN
+  MEMBER
+  VIEWER
+}
+
+// ============================================
+// API Keys
+// ============================================
+
+model ApiKey {
+  id          String    @id @default(cuid())
+  name        String
+  keyHash     String    @unique
+  keyPrefix   String
+  permissions String[]  @default(["read", "execute"])
+  lastUsedAt  DateTime?
+  expiresAt   DateTime?
+  isActive    Boolean   @default(true)
+  
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  createdAt   DateTime  @default(now())
+
+  @@map("api_keys")
+}
+
+// ============================================
+// Test Configuration
+// ============================================
+
+model Test {
+  id              String       @id @default(cuid())
+  name            String
+  description     String?
+  targetUrl       String
+  method          HttpMethod   @default(GET)
+  headers         Json         @default("{}")
+  body            String?
+  authType        AuthType     @default(NONE)
+  authConfig      Json         @default("{}")
+  executorType    ExecutorType @default(CONSTANT_VUS)
+  executorConfig  Json
+  thresholds      Json         @default("[]")
+  schedule        String?
+  isScheduled     Boolean      @default(false)
+  status          TestStatus   @default(DRAFT)
+  
+  userId          String
+  user            User         @relation(fields: [userId], references: [id])
+  
+  workspaceId     String
+  workspace       Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  
+  testRuns        TestRun[]
+  
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  @@index([workspaceId])
+  @@index([userId])
+  @@map("tests")
+}
+
+enum HttpMethod {
+  GET
+  POST
+  PUT
+  PATCH
+  DELETE
+  HEAD
+  OPTIONS
+}
+
+enum AuthType {
+  NONE
+  API_KEY
+  BEARER
+  BASIC
+  OAUTH2
+}
+
+enum ExecutorType {
+  CONSTANT_VUS
+  RAMPING_VUS
+  CONSTANT_ARRIVAL_RATE
+  RAMPING_ARRIVAL_RATE
+  PER_VU_ITERATIONS
+  SHARED_ITERATIONS
+}
+
+enum TestStatus {
+  DRAFT
+  READY
+  ARCHIVED
+}
+
+// ============================================
+// Test Execution
+// ============================================
+
+model TestRun {
+  id                 String      @id @default(cuid())
+  runNumber          Int
+  status             RunStatus   @default(PENDING)
+  startedAt          DateTime?
+  finishedAt         DateTime?
+  duration           Int?
+  vuMinutes          Float       @default(0)
+  region             String      @default("default")
+  totalRequests      Int         @default(0)
+  successfulRequests Int         @default(0)
+  failedRequests     Int         @default(0)
+  metrics            Json        @default("{}")
+  errors             Json        @default("[]")
+  logs               String?
+  thresholdsPassed   Boolean?
+  thresholdsResult   Json        @default("[]")
+  k6Script           String?
+  triggeredBy        TriggerType @default(MANUAL)
+  
+  testId             String
+  test               Test        @relation(fields: [testId], references: [id], onDelete: Cascade)
+  
+  userId             String
+  user               User        @relation(fields: [userId], references: [id])
+  
+  workspaceId        String
+  workspace          Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+
+  @@index([testId])
+  @@index([workspaceId])
+  @@index([status])
+  @@map("test_runs")
+}
+
+enum RunStatus {
+  PENDING
+  QUEUED
+  INITIALIZING
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+  TIMEOUT
+}
+
+enum TriggerType {
+  MANUAL
+  SCHEDULED
+  API
+  WEBHOOK
+  CI_CD
+}
+
+// ============================================
+// Secrets Management
+// ============================================
+
+model Secret {
+  id          String    @id @default(cuid())
+  name        String
+  key         String
+  value       String
+  
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([workspaceId, key])
+  @@map("secrets")
+}
+
+// ============================================
+// Audit Log
+// ============================================
+
+model AuditLog {
+  id          String    @id @default(cuid())
+  action      String
+  resource    String
+  resourceId  String?
+  details     Json      @default("{}")
+  userId      String?
+  userEmail   String?
+  ipAddress   String?
+  workspaceId String?
+  createdAt   DateTime  @default(now())
+
+  @@index([workspaceId, createdAt])
+  @@map("audit_logs")
+}
+

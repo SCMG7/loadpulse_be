@@ -1,0 +1,103 @@
+import bcrypt from 'bcryptjs';
+import { nanoid } from 'nanoid';
+import { prisma } from '../lib/prisma.js';
+import { config } from '../config/index.js';
+
+export const authService = {
+  async register(data: { email: string; password: string; name: string }) {
+    const existing = await prisma.user.findUnique({ where: { email: data.email.toLowerCase() } });
+    if (existing) throw new Error('User with this email already exists');
+
+    const passwordHash = await bcrypt.hash(data.password, 12);
+    const user = await prisma.user.create({
+      data: {
+        email: data.email.toLowerCase(),
+        passwordHash,
+        name: data.name,
+        plan: 'FREE',
+        vuMinutesLimit: config.plans.FREE.vuMinutesLimit,
+      },
+    });
+
+    const workspaceSlug = `${data.name.toLowerCase().replace(/\s+/g, '-')}-${nanoid(6)}`;
+    const workspace = await prisma.workspace.create({
+      data: {
+        name: `${data.name}'s Workspace`,
+        slug: workspaceSlug,
+        members: { create: { userId: user.id, role: 'OWNER' } },
+      },
+    });
+
+    return {
+      user: { id: user.id, email: user.email, name: user.name, plan: user.plan },
+      workspace: { id: workspace.id, name: workspace.name, slug: workspace.slug },
+    };
+  },
+
+  async login(data: { email: string; password: string }) {
+    const user = await prisma.user.findUnique({
+      where: { email: data.email.toLowerCase() },
+      include: { workspaces: { include: { workspace: true } } },
+    });
+
+    if (!user) throw new Error('Invalid email or password');
+    if (!user.isActive) throw new Error('Account is disabled');
+
+    const isValid = await bcrypt.compare(data.password, user.passwordHash);
+    if (!isValid) throw new Error('Invalid email or password');
+
+    await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+
+    return {
+      user: {
+        id: user.id, email: user.email, name: user.name, avatar: user.avatar,
+        role: user.role, plan: user.plan,
+        vuMinutesUsed: user.vuMinutesUsed, vuMinutesLimit: user.vuMinutesLimit,
+      },
+      workspaces: user.workspaces.map(w => ({
+        id: w.workspace.id, name: w.workspace.name, slug: w.workspace.slug, role: w.role,
+      })),
+    };
+  },
+
+  async getProfile(userId: string) {
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      include: { workspaces: { include: { workspace: true } } },
+    });
+    if (!user) throw new Error('User not found');
+    return {
+      id: user.id, email: user.email, name: user.name, avatar: user.avatar,
+      role: user.role, plan: user.plan,
+      vuMinutesUsed: user.vuMinutesUsed, vuMinutesLimit: user.vuMinutesLimit,
+      workspaces: user.workspaces.map(w => ({
+        id: w.workspace.id, name: w.workspace.name, slug: w.workspace.slug, role: w.role,
+      })),
+    };
+  },
+
+  async generateApiKey(userId: string, name: string, permissions: string[] = ['read', 'execute']) {
+    const rawKey = `lp_${nanoid(32)}`;
+    const keyHash = await bcrypt.hash(rawKey, 10);
+    const apiKey = await prisma.apiKey.create({
+      data: { name, keyHash, keyPrefix: rawKey.substring(0, 11), permissions, userId },
+    });
+    return { id: apiKey.id, name: apiKey.name, key: rawKey, keyPrefix: apiKey.keyPrefix };
+  },
+
+  async listApiKeys(userId: string) {
+    return prisma.apiKey.findMany({
+      where: { userId },
+      select: { id: true, name: true, keyPrefix: true, permissions: true, lastUsedAt: true, isActive: true, createdAt: true },
+      orderBy: { createdAt: 'desc' },
+    });
+  },
+
+  async revokeApiKey(userId: string, keyId: string) {
+    const apiKey = await prisma.apiKey.findFirst({ where: { id: keyId, userId } });
+    if (!apiKey) throw new Error('API key not found');
+    await prisma.apiKey.update({ where: { id: keyId }, data: { isActive: false } });
+    return { success: true };
+  },
+};
+
