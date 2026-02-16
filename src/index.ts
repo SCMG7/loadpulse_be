@@ -29,7 +29,7 @@ const app = Fastify({
 async function registerPlugins() {
   await app.register(helmet, { contentSecurityPolicy: false });
   await app.register(cors, { origin: config.corsOrigin, credentials: true });
-  await app.register(rateLimit, { max: 100, timeWindow: '1 minute', redis });
+  await app.register(rateLimit, { max: 100, timeWindow: '1 minute' });
   await app.register(jwt, { secret: config.jwtSecret, sign: { expiresIn: config.jwtExpiresIn } });
 
   await app.register(swagger, {
