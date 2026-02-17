@@ -30,10 +30,11 @@ model User {
   vuMinutesUsed  Int      @default(0)
   vuMinutesLimit Int      @default(1000)
   
-  workspaces    WorkspaceMember[]
-  tests         Test[]
-  testRuns      TestRun[]
-  apiKeys       ApiKey[]
+  workspaces          WorkspaceMember[]
+  tests               Test[]
+  testRuns            TestRun[]
+  apiKeys             ApiKey[]
+  verificationTokens  EmailVerificationToken[]
   
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
@@ -52,6 +53,21 @@ enum Plan {
   STARTER
   PRO
   ENTERPRISE
+}
+
+// ============================================
+// Email Verification
+// ============================================
+
+model EmailVerificationToken {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@map("email_verification_tokens")
 }
 
 // ============================================

@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import { nanoid } from 'nanoid';
 import { prisma } from '../lib/prisma.js';
 import { config } from '../config/index.js';
+import { emailService } from './email.service.js';
 
 export const authService = {
   async register(data: { email: string; password: string; name: string }) {
@@ -28,8 +29,23 @@ export const authService = {
       },
     });
 
+    // Send verification email
+    try {
+      const verificationToken = nanoid(48);
+      await prisma.emailVerificationToken.create({
+        data: {
+          token: verificationToken,
+          userId: user.id,
+          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000), // 24 hours
+        },
+      });
+      await emailService.sendVerificationEmail(user.email, user.name, verificationToken);
+    } catch (error) {
+      console.error('Failed to send verification email during registration:', error);
+    }
+
     return {
-      user: { id: user.id, email: user.email, name: user.name, plan: user.plan },
+      user: { id: user.id, email: user.email, name: user.name, plan: user.plan, emailVerified: false },
       workspace: { id: workspace.id, name: workspace.name, slug: workspace.slug },
     };
   },
@@ -98,6 +114,56 @@ export const authService = {
     if (!apiKey) throw new Error('API key not found');
     await prisma.apiKey.update({ where: { id: keyId }, data: { isActive: false } });
     return { success: true };
+  },
+
+  async verifyEmail(token: string) {
+    const record = await prisma.emailVerificationToken.findUnique({
+      where: { token },
+      include: { user: true },
+    });
+
+    if (!record) throw new Error('Invalid verification token');
+    if (record.expiresAt < new Date()) {
+      await prisma.emailVerificationToken.delete({ where: { id: record.id } });
+      throw new Error('Verification token has expired');
+    }
+
+    await prisma.user.update({
+      where: { id: record.userId },
+      data: { emailVerified: true },
+    });
+
+    await prisma.emailVerificationToken.deleteMany({ where: { userId: record.userId } });
+
+    return { message: 'Email verified successfully' };
+  },
+
+  async resendVerification(userId: string) {
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw new Error('User not found');
+    if (user.emailVerified) throw new Error('Email is already verified');
+
+    // Rate limit: check if a token was created in the last 60 seconds
+    const recentToken = await prisma.emailVerificationToken.findFirst({
+      where: { userId, createdAt: { gt: new Date(Date.now() - 60 * 1000) } },
+    });
+    if (recentToken) throw new Error('Please wait before requesting another verification email');
+
+    // Delete old tokens and create a new one
+    await prisma.emailVerificationToken.deleteMany({ where: { userId } });
+
+    const verificationToken = nanoid(48);
+    await prisma.emailVerificationToken.create({
+      data: {
+        token: verificationToken,
+        userId,
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      },
+    });
+
+    await emailService.sendVerificationEmail(user.email, user.name, verificationToken);
+
+    return { message: 'Verification email sent' };
   },
 };
 

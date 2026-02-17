@@ -29,6 +29,28 @@ export const authRoutes: FastifyPluginAsync = async (fastify) => {
     }
   });
 
+  fastify.post('/verify-email', async (request, reply) => {
+    try {
+      const { token } = request.body as { token: string };
+      if (!token) return reply.status(400).send({ error: 'Token is required' });
+      const result = await authService.verifyEmail(token);
+      return result;
+    } catch (error: any) {
+      return reply.status(400).send({ error: error.message });
+    }
+  });
+
+  fastify.post('/resend-verification', { onRequest: [fastify.authenticate] }, async (request: any, reply) => {
+    try {
+      const result = await authService.resendVerification(request.user.userId);
+      return result;
+    } catch (error: any) {
+      if (error.message.includes('already verified')) return reply.status(400).send({ error: error.message });
+      if (error.message.includes('Please wait')) return reply.status(429).send({ error: error.message });
+      throw error;
+    }
+  });
+
   fastify.get('/me', { onRequest: [fastify.authenticate] }, async (request: any) => {
     return authService.getProfile(request.user.userId);
   });

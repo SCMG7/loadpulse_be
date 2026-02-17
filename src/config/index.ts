@@ -18,6 +18,9 @@ export const config = {
   influxBucket: process.env.INFLUXDB_BUCKET || 'metrics',
   encryptionKey: process.env.ENCRYPTION_KEY || 'default-encryption-key-32chars!',
   influxEnabled: !!(process.env.INFLUXDB_URL && process.env.INFLUXDB_TOKEN),
+  resendApiKey: process.env.RESEND_API_KEY || '',
+  resendFromEmail: process.env.RESEND_FROM_EMAIL || 'LoadPulse <onboarding@resend.dev>',
+  frontendUrl: process.env.FRONTEND_URL || 'http://localhost:3000',
   plans: {
     FREE: { vuMinutesLimit: 1000, retentionDays: 7, maxTests: 5 },
     STARTER: { vuMinutesLimit: 10000, retentionDays: 30, maxTests: 25 },
