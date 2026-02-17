@@ -1,7 +1,17 @@
 import { Resend } from 'resend';
 import { config } from '../config/index.js';
 
-const resend = new Resend(config.resendApiKey);
+let resend: Resend | null = null;
+
+function getResendClient(): Resend {
+  if (!resend) {
+    if (!config.resendApiKey) {
+      throw new Error('RESEND_API_KEY is not configured');
+    }
+    resend = new Resend(config.resendApiKey);
+  }
+  return resend;
+}
 
 function buildVerificationEmail(name: string, verificationUrl: string): string {
   return `
@@ -130,7 +140,7 @@ export const emailService = {
     const verificationUrl = `${config.frontendUrl}/verify-email?token=${token}`;
     const html = buildVerificationEmail(name, verificationUrl);
 
-    const { error } = await resend.emails.send({
+    const { error } = await getResendClient().emails.send({
       from: config.resendFromEmail,
       to,
       subject: 'Verify your email - LoadPulse',
