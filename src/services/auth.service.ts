@@ -138,6 +138,31 @@ export const authService = {
     return { message: 'Email verified successfully' };
   },
 
+  async changePassword(userId: string, currentPassword: string, newPassword: string) {
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw new Error('User not found');
+
+    const isValid = await bcrypt.compare(currentPassword, user.passwordHash);
+    if (!isValid) throw new Error('Current password is incorrect');
+
+    const passwordHash = await bcrypt.hash(newPassword, 12);
+    await prisma.user.update({ where: { id: userId }, data: { passwordHash } });
+
+    return { message: 'Password changed successfully' };
+  },
+
+  async deleteAccount(userId: string, password: string) {
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw new Error('User not found');
+
+    const isValid = await bcrypt.compare(password, user.passwordHash);
+    if (!isValid) throw new Error('Password is incorrect');
+
+    await prisma.user.delete({ where: { id: userId } });
+
+    return { message: 'Account deleted successfully' };
+  },
+
   async resendVerification(userId: string) {
     const user = await prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw new Error('User not found');

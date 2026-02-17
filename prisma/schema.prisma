@@ -26,9 +26,12 @@ model User {
   
   plan          Plan      @default(FREE)
   planExpiresAt DateTime?
-  
+
   vuMinutesUsed  Int      @default(0)
   vuMinutesLimit Int      @default(1000)
+
+  notifyTestCompleted Boolean @default(true)
+  notifyTestFailed    Boolean @default(true)
   
   workspaces          WorkspaceMember[]
   tests               Test[]

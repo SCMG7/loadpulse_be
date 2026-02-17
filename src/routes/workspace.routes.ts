@@ -97,5 +97,54 @@ export const workspaceRoutes: FastifyPluginAsync = async (fastify) => {
     });
     return reply.status(201).send(newMember);
   });
+
+  // Change member role
+  fastify.put('/:slug/members/:memberId', { onRequest: [fastify.authenticate] }, async (request: any, reply) => {
+    const workspace = await prisma.workspace.findUnique({ where: { slug: request.params.slug } });
+    if (!workspace) return reply.status(404).send({ error: 'Workspace not found' });
+
+    const membership = await prisma.workspaceMember.findFirst({
+      where: { userId: request.user.userId, workspaceId: workspace.id },
+    });
+    if (!membership || !['OWNER', 'ADMIN'].includes(membership.role)) {
+      return reply.status(403).send({ error: 'Access denied' });
+    }
+
+    const target = await prisma.workspaceMember.findFirst({
+      where: { id: request.params.memberId, workspaceId: workspace.id },
+    });
+    if (!target) return reply.status(404).send({ error: 'Member not found' });
+    if (target.role === 'OWNER') return reply.status(400).send({ error: 'Cannot change the owner role' });
+
+    const { role } = request.body as { role: string };
+    const updated = await prisma.workspaceMember.update({
+      where: { id: target.id },
+      data: { role: role as any },
+      include: { user: { select: { id: true, name: true, email: true } } },
+    });
+    return updated;
+  });
+
+  // Remove member
+  fastify.delete('/:slug/members/:memberId', { onRequest: [fastify.authenticate] }, async (request: any, reply) => {
+    const workspace = await prisma.workspace.findUnique({ where: { slug: request.params.slug } });
+    if (!workspace) return reply.status(404).send({ error: 'Workspace not found' });
+
+    const membership = await prisma.workspaceMember.findFirst({
+      where: { userId: request.user.userId, workspaceId: workspace.id },
+    });
+    if (!membership || !['OWNER', 'ADMIN'].includes(membership.role)) {
+      return reply.status(403).send({ error: 'Access denied' });
+    }
+
+    const target = await prisma.workspaceMember.findFirst({
+      where: { id: request.params.memberId, workspaceId: workspace.id },
+    });
+    if (!target) return reply.status(404).send({ error: 'Member not found' });
+    if (target.role === 'OWNER') return reply.status(400).send({ error: 'Cannot remove the workspace owner' });
+
+    await prisma.workspaceMember.delete({ where: { id: target.id } });
+    return { success: true };
+  });
 };
 

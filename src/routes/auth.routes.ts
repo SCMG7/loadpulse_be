@@ -55,6 +55,29 @@ export const authRoutes: FastifyPluginAsync = async (fastify) => {
     return authService.getProfile(request.user.userId);
   });
 
+  fastify.put('/change-password', { onRequest: [fastify.authenticate] }, async (request: any, reply) => {
+    try {
+      const { currentPassword, newPassword } = request.body as { currentPassword: string; newPassword: string };
+      if (!currentPassword || !newPassword) return reply.status(400).send({ error: 'Both current and new password are required' });
+      if (newPassword.length < 8) return reply.status(400).send({ error: 'New password must be at least 8 characters' });
+      return await authService.changePassword(request.user.userId, currentPassword, newPassword);
+    } catch (error: any) {
+      if (error.message.includes('incorrect')) return reply.status(400).send({ error: error.message });
+      throw error;
+    }
+  });
+
+  fastify.delete('/account', { onRequest: [fastify.authenticate] }, async (request: any, reply) => {
+    try {
+      const { password } = request.body as { password: string };
+      if (!password) return reply.status(400).send({ error: 'Password is required to delete your account' });
+      return await authService.deleteAccount(request.user.userId, password);
+    } catch (error: any) {
+      if (error.message.includes('incorrect')) return reply.status(400).send({ error: error.message });
+      throw error;
+    }
+  });
+
   fastify.post('/api-keys', { onRequest: [fastify.authenticate] }, async (request: any) => {
     const { name, permissions } = request.body as { name: string; permissions?: string[] };
     return authService.generateApiKey(request.user.userId, name, permissions);

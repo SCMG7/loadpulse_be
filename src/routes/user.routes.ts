@@ -21,6 +21,29 @@ export const userRoutes: FastifyPluginAsync = async (fastify) => {
     });
   });
 
+  fastify.get('/me/notification-preferences', { onRequest: [fastify.authenticate] }, async (request: any) => {
+    const user = await prisma.user.findUnique({
+      where: { id: request.user.userId },
+      select: { notifyTestCompleted: true, notifyTestFailed: true },
+    });
+    return user;
+  });
+
+  fastify.put('/me/notification-preferences', { onRequest: [fastify.authenticate] }, async (request: any) => {
+    const { notifyTestCompleted, notifyTestFailed } = request.body as {
+      notifyTestCompleted?: boolean;
+      notifyTestFailed?: boolean;
+    };
+    return prisma.user.update({
+      where: { id: request.user.userId },
+      data: {
+        ...(notifyTestCompleted !== undefined && { notifyTestCompleted }),
+        ...(notifyTestFailed !== undefined && { notifyTestFailed }),
+      },
+      select: { notifyTestCompleted: true, notifyTestFailed: true },
+    });
+  });
+
   fastify.get('/me/usage', { onRequest: [fastify.authenticate] }, async (request: any) => {
     const user = await prisma.user.findUnique({
       where: { id: request.user.userId },
