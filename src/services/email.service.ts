@@ -13,14 +13,19 @@ function getResendClient(): Resend {
   return resend;
 }
 
-function buildVerificationEmail(name: string, verificationUrl: string): string {
+function buildVerificationEmail(name: string, code: string): string {
+  const digits = code.split('');
+  const digitCells = digits.map(d =>
+    `<td style="width: 48px; height: 56px; background-color: #0f172a; border: 2px solid #7c3aed; border-radius: 10px; text-align: center; vertical-align: middle; font-size: 28px; font-weight: 700; color: #ffffff; letter-spacing: 0;">${d}</td>`
+  ).join('\n                    <td style="width: 8px;"></td>\n                    ');
+
   return `
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Verify your email - LoadPulse</title>
+  <title>Your verification code - LoadPulse</title>
 </head>
 <body style="margin: 0; padding: 0; background-color: #0f172a; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: #0f172a; padding: 40px 20px;">
@@ -53,46 +58,41 @@ function buildVerificationEmail(name: string, verificationUrl: string): string {
                 <tr>
                   <td align="center" style="padding-bottom: 24px;">
                     <div style="width: 64px; height: 64px; background: linear-gradient(135deg, rgba(147, 51, 234, 0.2) 0%, rgba(236, 72, 153, 0.2) 100%); border-radius: 50%; text-align: center; line-height: 64px;">
-                      <span style="font-size: 28px;">✉️</span>
+                      <span style="font-size: 28px;">🔐</span>
                     </div>
                   </td>
                 </tr>
                 <tr>
                   <td align="center" style="padding-bottom: 8px;">
                     <h1 style="margin: 0; font-size: 24px; font-weight: 700; color: #ffffff;">
-                      Verify your email address
+                      Your verification code
                     </h1>
                   </td>
                 </tr>
                 <tr>
                   <td align="center" style="padding-bottom: 32px;">
                     <p style="margin: 0; font-size: 16px; color: #94a3b8; line-height: 1.6;">
-                      Hey ${name}, welcome to LoadPulse! Click the button below to verify your email and start load testing your APIs.
+                      Hey ${name}, welcome to LoadPulse! Enter the code below in the app to verify your email.
                     </p>
                   </td>
                 </tr>
               </table>
 
-              <!-- CTA Button -->
+              <!-- Verification Code -->
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td align="center" style="padding-bottom: 16px;">
+                    <table role="presentation" cellpadding="0" cellspacing="0">
+                      <tr>
+                        ${digitCells}
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
                 <tr>
                   <td align="center" style="padding-bottom: 32px;">
-                    <a href="${verificationUrl}" target="_blank" style="display: inline-block; padding: 14px 40px; background: linear-gradient(135deg, #9333ea 0%, #ec4899 100%); color: #ffffff; font-size: 16px; font-weight: 600; text-decoration: none; border-radius: 10px; box-shadow: 0 4px 14px rgba(147, 51, 234, 0.4);">
-                      Verify Email Address
-                    </a>
-                  </td>
-                </tr>
-              </table>
-
-              <!-- Fallback Link -->
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-                <tr>
-                  <td style="padding: 20px; background-color: rgba(15, 23, 42, 0.5); border-radius: 10px; border: 1px solid #334155;">
-                    <p style="margin: 0 0 8px 0; font-size: 13px; color: #64748b;">
-                      If the button doesn't work, copy and paste this link into your browser:
-                    </p>
-                    <p style="margin: 0; font-size: 13px; word-break: break-all;">
-                      <a href="${verificationUrl}" style="color: #a78bfa; text-decoration: none;">${verificationUrl}</a>
+                    <p style="margin: 0; font-size: 14px; color: #64748b;">
+                      You can also copy and paste: <strong style="color: #a78bfa; letter-spacing: 2px;">${code}</strong>
                     </p>
                   </td>
                 </tr>
@@ -101,9 +101,9 @@ function buildVerificationEmail(name: string, verificationUrl: string): string {
               <!-- Expiry Notice -->
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
                 <tr>
-                  <td align="center" style="padding-top: 24px;">
+                  <td align="center" style="padding-top: 8px;">
                     <p style="margin: 0; font-size: 13px; color: #64748b;">
-                      This link expires in <strong style="color: #94a3b8;">24 hours</strong>. If it expires, you can request a new one from your account.
+                      This code expires in <strong style="color: #94a3b8;">10 minutes</strong>. If it expires, you can request a new one from the app.
                     </p>
                   </td>
                 </tr>
@@ -136,9 +136,8 @@ function buildVerificationEmail(name: string, verificationUrl: string): string {
 }
 
 export const emailService = {
-  async sendVerificationEmail(to: string, name: string, token: string) {
-    const verificationUrl = `${config.frontendUrl}/verify-email?token=${token}`;
-    const html = buildVerificationEmail(name, verificationUrl);
+  async sendVerificationEmail(to: string, name: string, code: string) {
+    const html = buildVerificationEmail(name, code);
 
     const { error } = await getResendClient().emails.send({
       from: config.resendFromEmail,

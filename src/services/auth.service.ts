@@ -29,17 +29,17 @@ export const authService = {
       },
     });
 
-    // Send verification email
+    // Send verification email with 6-digit code
     try {
-      const verificationToken = nanoid(48);
+      const verificationCode = Math.floor(100000 + Math.random() * 900000).toString();
       await prisma.emailVerificationToken.create({
         data: {
-          token: verificationToken,
+          token: verificationCode,
           userId: user.id,
-          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000), // 24 hours
+          expiresAt: new Date(Date.now() + 10 * 60 * 1000), // 10 minutes
         },
       });
-      await emailService.sendVerificationEmail(user.email, user.name, verificationToken);
+      await emailService.sendVerificationEmail(user.email, user.name, verificationCode);
     } catch (error) {
       console.error('Failed to send verification email during registration:', error);
     }
@@ -116,16 +116,16 @@ export const authService = {
     return { success: true };
   },
 
-  async verifyEmail(token: string) {
+  async verifyEmail(code: string) {
     const record = await prisma.emailVerificationToken.findUnique({
-      where: { token },
+      where: { token: code },
       include: { user: true },
     });
 
-    if (!record) throw new Error('Invalid verification token');
+    if (!record) throw new Error('Invalid verification code');
     if (record.expiresAt < new Date()) {
       await prisma.emailVerificationToken.delete({ where: { id: record.id } });
-      throw new Error('Verification token has expired');
+      throw new Error('Verification code has expired. Please request a new one.');
     }
 
     await prisma.user.update({
@@ -152,16 +152,16 @@ export const authService = {
     // Delete old tokens and create a new one
     await prisma.emailVerificationToken.deleteMany({ where: { userId } });
 
-    const verificationToken = nanoid(48);
+    const verificationCode = Math.floor(100000 + Math.random() * 900000).toString();
     await prisma.emailVerificationToken.create({
       data: {
-        token: verificationToken,
+        token: verificationCode,
         userId,
-        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        expiresAt: new Date(Date.now() + 10 * 60 * 1000), // 10 minutes
       },
     });
 
-    await emailService.sendVerificationEmail(user.email, user.name, verificationToken);
+    await emailService.sendVerificationEmail(user.email, user.name, verificationCode);
 
     return { message: 'Verification email sent' };
   },

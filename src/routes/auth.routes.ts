@@ -31,9 +31,9 @@ export const authRoutes: FastifyPluginAsync = async (fastify) => {
 
   fastify.post('/verify-email', async (request, reply) => {
     try {
-      const { token } = request.body as { token: string };
-      if (!token) return reply.status(400).send({ error: 'Token is required' });
-      const result = await authService.verifyEmail(token);
+      const { code } = request.body as { code: string };
+      if (!code) return reply.status(400).send({ error: 'Verification code is required' });
+      const result = await authService.verifyEmail(code);
       return result;
     } catch (error: any) {
       return reply.status(400).send({ error: error.message });
